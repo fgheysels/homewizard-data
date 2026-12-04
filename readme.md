@@ -55,6 +55,10 @@ The data is now available in Excel and can be used to do all kind of calculation
 
 # Build and Deploy
 
+The Data Retriever and Energy API target .NET 11 and require the .NET 11 SDK to build.
+They enable .NET 11 runtime async for their asynchronous operations. Their container
+images use .NET 11, including ARM64 images for Raspberry Pi.
+
 Since this project consists of multiple components, a detailed description of how to deploy each specific component, can be found in a dedicated readme.md for every component:
 
 - [Deploy InfluxDB](./influxdb/readme.md)

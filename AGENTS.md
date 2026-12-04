@@ -8,10 +8,10 @@ including battery-simulation calculations in Excel.
 
 The solution consists of three deployed components:
 
-1. `dataretriever` is a .NET 8 console application that periodically reads the P1 meter
+1. `dataretriever` is a .NET 11 console application that periodically reads the P1 meter
    and writes measurements to InfluxDB.
 2. `influxdb` is InfluxDB 1.8.10, which persists the measurements on a Raspberry Pi.
-3. `energy-api` is a .NET 8 ASP.NET Core API that reads InfluxDB and exposes the stored
+3. `energy-api` is a .NET 11 ASP.NET Core API that reads InfluxDB and exposes the stored
    data to clients such as Microsoft Excel.
 
 # Repository layout
@@ -25,8 +25,8 @@ The solution consists of three deployed components:
 
 # Technology and architecture
 
-- Both application projects target .NET 8 and use C# with nullable reference types and
-  implicit usings enabled.
+- Both application projects target .NET 11 and use C# with nullable reference types,
+  implicit usings, and runtime async enabled.
 - Data collector and API configuration is read from environment variables by the
   Microsoft.Extensions.Configuration packages.
 - The collector uses `Fg.HomeWizard.EnergyApi.Client` to communicate with the P1 meter.
@@ -100,7 +100,7 @@ following the existing `ConfigurationErrorsException` approach in the collector.
 
 # Building
 
-Run commands from the relevant project directory.
+Install the .NET 11 SDK and run commands from the relevant project directory.
 
 Data collector:
 
