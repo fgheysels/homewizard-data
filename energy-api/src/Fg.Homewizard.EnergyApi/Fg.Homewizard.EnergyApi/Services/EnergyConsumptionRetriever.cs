@@ -15,8 +15,15 @@ namespace Fg.Homewizard.EnergyApi.Services
             _logger = logger;
         }
 
-        public async Task<IEnumerable<PowerUsage>> GetElectricityConsumptionForPeriodAsync(DateTimeOffset fromDate, DateTimeOffset toDate)
+        public async Task<IEnumerable<PowerUsage>> GetElectricityConsumptionForPeriodAsync(DateTimeOffset fromDate, DateTimeOffset toDate, EnergyAggregation aggregation)
         {
+            string interval = aggregation switch
+            {
+                EnergyAggregation.Daily => "24h",
+                EnergyAggregation.Monthly or EnergyAggregation.Yearly => throw new NotSupportedException($"The {aggregation} aggregation is not supported yet."),
+                _ => throw new ArgumentOutOfRangeException(nameof(aggregation), aggregation, "Unknown energy aggregation.")
+            };
+
             fromDate = fromDate.AddDays(-1);
             toDate = toDate.AddDays(1);
 
@@ -24,7 +31,7 @@ namespace Fg.Homewizard.EnergyApi.Services
                 "SELECT time, last(totalpower_import_kwh) AS power_import, last(totalpower_export_kwh) AS power_import " +
                 " FROM electricity " +
                 $" WHERE time >= '{fromDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' and time < '{toDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' " +
-                " GROUP BY time(24h)";
+                $" GROUP BY time({interval})";
 
             var series = await _influxDbReader.QueryQLAsync(influxQuery);
 

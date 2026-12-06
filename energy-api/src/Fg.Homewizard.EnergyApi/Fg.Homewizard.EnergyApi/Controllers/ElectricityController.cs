@@ -18,7 +18,7 @@ namespace Fg.Homewizard.EnergyApi.Controllers
         [Produces("application/json", "text/csv")]
         public async Task<IActionResult> GetDailyElectricityData(DateTimeOffset fromDate, DateTimeOffset toDate)
         {
-            var result = await _energyService.GetElectricityConsumptionForPeriodAsync(fromDate, toDate);
+            var result = await _energyService.GetElectricityConsumptionForPeriodAsync(fromDate, toDate, EnergyAggregation.Daily);
 
             return Ok(result);
         }
