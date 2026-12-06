@@ -3,6 +3,7 @@
     public class InfluxQlResults
     {
         public IEnumerable<InfluxQlResult> Results { get; set; }
+        public string? Error { get; set; }
 
         /// <summary>
         /// Returns true if this <see cref="InfluxQlResults"/> object contains data; otherwise false.
@@ -19,6 +20,7 @@
     public class InfluxQlResult
     {
         public IEnumerable<InfluxQlSerie> Series { get; set; }
+        public string? Error { get; set; }
 
         /// <summary>
         /// Returns true if this <see cref="InfluxQlResult"/> object contains data, otherwise false.

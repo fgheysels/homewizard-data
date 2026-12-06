@@ -2,6 +2,29 @@
 
 The Energy API is an API which exposes the Homewizard Energy data that is stored in the InfluxDb database.
 
+`GET /api/electricity/daily?fromDate=2024-03-10&toDate=2024-04-16` returns
+daily electricity import and export in kWh. Both dates are inclusive; their date
+parts are interpreted as UTC calendar days. Each result contains the day's last
+cumulative meter readings and the difference from the preceding day's readings.
+The response also includes the preceding day as a baseline. Consumption is null
+if either day's import or export reading is missing, including for the first
+result. JSON and CSV are supported.
+
+`GET /api/electricity/yearly` returns electricity import and export for every UTC calendar
+year with recorded data. Each result's timestamp identifies January 1 of that year;
+the readings are the last available cumulative meter readings for that year, and
+consumption is the difference from the previous year's last readings. Consumption
+is null when the previous year has no readings (including the first recorded year).
+The current year's consumption is year-to-date. If readings near year boundaries
+are missing, the difference covers the actual time between the available readings,
+which may not coincide exactly with the calendar year. JSON and CSV are supported.
+
+Run the API tests from the `energy-api` directory with:
+
+```powershell
+dotnet test .\src\Fg.Homewizard.EnergyApi\Fg.Homewizard.EnergyApi.Tests\Fg.Homewizard.EnergyApi.Tests.csproj
+```
+
 You can pull an existing image from [Dockerhub](https://hub.docker.com/r/fgheysels/homewizard-energy-api/tags).
 
 ### Building for ARM64 devices
