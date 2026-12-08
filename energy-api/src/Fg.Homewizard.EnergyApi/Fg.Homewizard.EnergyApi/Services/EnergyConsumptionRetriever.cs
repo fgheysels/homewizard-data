@@ -18,17 +18,18 @@ namespace Fg.Homewizard.EnergyApi.Services
 
         public async Task<IEnumerable<PowerUsage>> GetElectricityConsumptionForPeriodAsync(DateTimeOffset fromDate, DateTimeOffset toDate, EnergyAggregation aggregation, CancellationToken cancellationToken = default)
         {
-            if (aggregation is EnergyAggregation.Monthly or EnergyAggregation.Yearly)
+            return aggregation switch
             {
-                return await GetCalendarElectricityConsumptionAsync(fromDate, toDate, aggregation, cancellationToken);
-            }
-
-            string interval = aggregation switch
-            {
-                EnergyAggregation.Daily => "24h",
+                EnergyAggregation.Daily => await GetDailyElectricityConsumptionAsync(fromDate, toDate, cancellationToken),
+                EnergyAggregation.Monthly or EnergyAggregation.Yearly =>
+                    await GetCalendarElectricityConsumptionAsync(fromDate, toDate, aggregation, cancellationToken),
                 _ => throw new ArgumentOutOfRangeException(nameof(aggregation), aggregation, "Unknown energy aggregation.")
             };
+        }
 
+        private async Task<IEnumerable<PowerUsage>> GetDailyElectricityConsumptionAsync(
+            DateTimeOffset fromDate, DateTimeOffset toDate, CancellationToken cancellationToken)
+        {
             fromDate = fromDate.AddDays(-1);
             toDate = toDate.AddDays(1);
 
@@ -36,7 +37,7 @@ namespace Fg.Homewizard.EnergyApi.Services
                 "SELECT time, last(totalpower_import_kwh) AS power_import, last(totalpower_export_kwh) AS power_import " +
                 " FROM electricity " +
                 $" WHERE time >= '{fromDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' and time < '{toDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' " +
-                $" GROUP BY time({interval})";
+                " GROUP BY time(24h)";
 
             var series = await _influxDbReader.QueryQLAsync(influxQuery, cancellationToken);
 
@@ -48,18 +49,7 @@ namespace Fg.Homewizard.EnergyApi.Services
 
                 for (int i = 0; i < electricitySerie.Values.Count(); i++)
                 {
-                    var dataEntry = electricitySerie.Values.ElementAt(i);
-
-                    var dateTimeObject = dataEntry.ElementAt(0);
-                    var powerImportObject = dataEntry.ElementAt(1);
-                    var powerExportObject = dataEntry.ElementAt(2);
-
-                    PowerUsage usage = new PowerUsage
-                    {
-                        Timestamp = ((JsonElement)dateTimeObject).GetDateTime(),
-                        PowerImportReading = powerImportObject != null ? ((JsonElement)powerImportObject).GetDecimal() : null,
-                        PowerExportReading = powerExportObject != null ? ((JsonElement)powerExportObject).GetDecimal() : null
-                    };
+                    var usage = ReadPowerUsage(electricitySerie.Values.ElementAt(i));
 
                     if (i != 0 &&
                         usage.PowerImportReading != null && usage.PowerExportReading != null &&
@@ -126,12 +116,7 @@ namespace Fg.Homewizard.EnergyApi.Services
                 .Where(series => series.Values != null)
                 .SelectMany(series => series.Values)
                 .Select(values => values.ToArray())
-                .Select(values => new PowerUsage
-                {
-                    Timestamp = ((JsonElement)values[0]).GetDateTime(),
-                    PowerImportReading = values[1] != null ? ((JsonElement)values[1]).GetDecimal() : null,
-                    PowerExportReading = values[2] != null ? ((JsonElement)values[2]).GetDecimal() : null
-                })
+                .Select(ReadPowerUsage)
                 .OrderBy(reading => reading.Timestamp)
                 .GroupBy(reading => new DateTime(reading.Timestamp.Year,
                     aggregation == EnergyAggregation.Monthly ? reading.Timestamp.Month : 1,
@@ -165,6 +150,20 @@ namespace Fg.Homewizard.EnergyApi.Services
             }
 
             return results;
+        }
+
+        private static PowerUsage ReadPowerUsage(IEnumerable<object> values)
+        {
+            var timestamp = values.ElementAt(0);
+            var powerImport = values.ElementAt(1);
+            var powerExport = values.ElementAt(2);
+
+            return new PowerUsage
+            {
+                Timestamp = ((JsonElement)timestamp).GetDateTime(),
+                PowerImportReading = powerImport != null ? ((JsonElement)powerImport).GetDecimal() : null,
+                PowerExportReading = powerExport != null ? ((JsonElement)powerExport).GetDecimal() : null
+            };
         }
     }
 }
