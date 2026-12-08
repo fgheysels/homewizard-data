@@ -1,20 +1,15 @@
-using System.Net;
-using System.Text;
-using Fg.Homewizard.EnergyApi.Clients;
-using Fg.Homewizard.EnergyApi.Configuration;
 using Fg.Homewizard.EnergyApi.Controllers;
 using Fg.Homewizard.EnergyApi.Models;
 using Fg.Homewizard.EnergyApi.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
+using static Fg.Homewizard.EnergyApi.Tests.Unit.ElectricityTestHelper;
 
 namespace Fg.Homewizard.EnergyApi.Tests.Unit;
 
 public class YearlyElectricityTests
 {
     [Fact]
-    public async Task YearlyEndpointUsesLastReadingPerYearAndDoesNotBridgeMissingYears()
+    public async Task GetYearlyElectricityData_MissingYears_ReturnsDifferencesOnlyForConsecutiveYears()
     {
         var (retriever, handler) = CreateRetriever("""
             {"results":[{"series":[{"name":"electricity","columns":["time","power_import","power_export"],"values":[
@@ -47,7 +42,7 @@ public class YearlyElectricityTests
     }
 
     [Fact]
-    public async Task YearlyRangeRetainsPreviousYearAsBaseline()
+    public async Task GetElectricityConsumptionForPeriodAsync_YearlyRange_UsesPreviousYearAsBaseline()
     {
         var (retriever, _) = CreateRetriever("""
             {"results":[{"series":[{"values":[
@@ -68,7 +63,7 @@ public class YearlyElectricityTests
     }
 
     [Fact]
-    public async Task YearlyReturnsEmptyWhenThereAreNoReadings()
+    public async Task GetElectricityConsumptionForPeriodAsync_YearlyWithoutReadings_ReturnsEmptyResult()
     {
         var (retriever, _) = CreateRetriever("""{"results":[{"statement_id":0}]}""");
         var result = await retriever.GetElectricityConsumptionForPeriodAsync(
@@ -77,7 +72,7 @@ public class YearlyElectricityTests
     }
 
     [Fact]
-    public async Task YearlyLeavesUnavailableFieldConsumptionNull()
+    public async Task GetElectricityConsumptionForPeriodAsync_YearlyPreviousReadingMissing_ReturnsNullForUnavailableField()
     {
         var (retriever, _) = CreateRetriever("""
             {"results":[{"series":[{"values":[
@@ -92,7 +87,7 @@ public class YearlyElectricityTests
     }
 
     [Fact]
-    public async Task YearlyUsesLastAvailableReadingForEachField()
+    public async Task GetElectricityConsumptionForPeriodAsync_YearlyReadingsIncomplete_UsesLastAvailableReadingPerField()
     {
         var (retriever, _) = CreateRetriever("""
             {"results":[{"series":[{"values":[
@@ -110,56 +105,12 @@ public class YearlyElectricityTests
     }
 
     [Fact]
-    public async Task InfluxQueryErrorIsNotReportedAsAnEmptyYearlyResult()
+    public async Task GetElectricityConsumptionForPeriodAsync_YearlyInfluxQueryError_ThrowsInvalidOperationException()
     {
         var (retriever, _) = CreateRetriever("""{"results":[{"error":"invalid query"}]}""");
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             retriever.GetElectricityConsumptionForPeriodAsync(
                 DateTimeOffset.MinValue, DateTimeOffset.MaxValue, EnergyAggregation.Yearly));
         Assert.Contains("invalid query", exception.Message);
-    }
-
-    [Fact]
-    public async Task DailyEndpointStillUsesDailyReadingsAndDifference()
-    {
-        var (retriever, handler) = CreateRetriever("""
-            {"results":[{"series":[{"values":[
-                ["2021-12-31T00:00:00Z",100,20],
-                ["2022-01-01T00:00:00Z",105,22]
-            ]}]}]}
-            """);
-        var controller = new ElectricityController(retriever);
-        var response = Assert.IsType<OkObjectResult>(await controller.GetDailyElectricityData(
-            new DateTimeOffset(2022, 1, 1, 0, 0, 0, TimeSpan.Zero),
-            new DateTimeOffset(2022, 1, 1, 0, 0, 0, TimeSpan.Zero)));
-        var days = Assert.IsAssignableFrom<IEnumerable<PowerUsage>>(response.Value).ToArray();
-        Assert.Equal(5m, days[1].PowerImport);
-        Assert.Equal(2m, days[1].PowerExport);
-        Assert.Contains("time >= '2021-12-31T00:00:00Z'", handler.RequestBody);
-        Assert.Contains("time < '2022-01-02T00:00:00Z'", handler.RequestBody);
-        Assert.Contains("GROUP BY time(24h)", handler.RequestBody);
-    }
-
-    private static (EnergyConsumptionRetriever Retriever, InfluxHandler Handler) CreateRetriever(string json)
-    {
-        var handler = new InfluxHandler(json);
-        var reader = new InfluxDbReader(new HttpClient(handler),
-            Options.Create(new InfluxDbSettings { InfluxDbUrl = "http://localhost", DatabaseName = "home_energy" }),
-            NullLogger<InfluxDbReader>.Instance);
-        return (new EnergyConsumptionRetriever(reader, NullLogger<EnergyConsumptionRetriever>.Instance), handler);
-    }
-
-    private sealed class InfluxHandler(string json) : HttpMessageHandler
-    {
-        public string RequestBody { get; private set; } = "";
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json")
-            };
-        }
     }
 }
