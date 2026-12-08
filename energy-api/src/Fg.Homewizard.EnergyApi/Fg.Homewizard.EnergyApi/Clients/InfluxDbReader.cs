@@ -22,25 +22,33 @@ namespace Fg.Homewizard.EnergyApi.Clients
             _logger = logger;
         }
 
-        public async Task<InfluxQlResults> QueryQLAsync(string query)
+        public async Task<InfluxQlResults> QueryQLAsync(string query, CancellationToken cancellationToken = default)
         {
             var formContent = new MultipartFormDataContent();
 
             formContent.Add(new StringContent(_settings.DatabaseName), "db");
             formContent.Add(new StringContent(query), "q");
 
-            var response = await _httpClient.PostAsync($"{_settings.InfluxDbUrl}/query", formContent);
+            var response = await _httpClient.PostAsync($"{_settings.InfluxDbUrl}/query", formContent, cancellationToken);
 
             if (response.IsSuccessStatusCode == false)
             {
-                _logger.LogError(await response.Content.ReadAsStringAsync());
+                _logger.LogError(await response.Content.ReadAsStringAsync(cancellationToken));
             }
 
             response.EnsureSuccessStatusCode();
 
-            var rawContent = await response.Content.ReadAsStringAsync();
+            var rawContent = await response.Content.ReadAsStringAsync(cancellationToken);
 
-            return JsonSerializer.Deserialize<InfluxQlResults>(rawContent, SerializerOptions);
+            var result = JsonSerializer.Deserialize<InfluxQlResults>(rawContent, SerializerOptions)
+                ?? throw new InvalidOperationException("InfluxDB returned an empty response.");
+            var error = result.Error ?? result.Results?.FirstOrDefault(r => r.Error != null)?.Error;
+            if (error != null)
+            {
+                throw new InvalidOperationException($"InfluxDB query failed: {error}");
+            }
+
+            return result;
         }
     }
 }

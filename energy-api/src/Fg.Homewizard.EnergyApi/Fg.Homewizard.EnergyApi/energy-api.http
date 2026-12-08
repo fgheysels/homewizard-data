@@ -1,0 +1,11 @@
+@Fg.Homewizard.EnergyApi_HostAddress = http://localhost:5144
+
+### Electricity consumption by day
+GET {{Fg.Homewizard.EnergyApi_HostAddress}}/api/electricity/daily?fromDate=2024-03-10&toDate=2024-04-16
+Accept: application/json
+
+### Electricity consumption by calendar year
+GET {{Fg.Homewizard.EnergyApi_HostAddress}}/api/electricity/yearly
+Accept: application/json
+
+###

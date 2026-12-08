@@ -22,5 +22,16 @@ namespace Fg.Homewizard.EnergyApi.Controllers
 
             return Ok(result);
         }
+
+        /// <summary>Returns electricity consumption for every year with recorded data.</summary>
+        [HttpGet("yearly")]
+        [Produces("application/json", "text/csv")]
+        public async Task<IActionResult> GetYearlyElectricityData(CancellationToken cancellationToken)
+        {
+            var result = await _energyService.GetElectricityConsumptionForPeriodAsync(
+                DateTimeOffset.MinValue, DateTimeOffset.MaxValue, EnergyAggregation.Yearly, cancellationToken);
+
+            return Ok(result);
+        }
     }
 }
