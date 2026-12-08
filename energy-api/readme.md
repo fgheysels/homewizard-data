@@ -10,6 +10,17 @@ The response also includes the preceding day as a baseline. Consumption is null
 if either day's import or export reading is missing, including for the first
 result. JSON and CSV are supported.
 
+`GET /api/electricity/monthly?fromYear=2023&toYear=2024` returns electricity
+import and export in kWh for UTC calendar months with readings in the inclusive
+year range. Both year parameters are required, must be between 1 and 9999, and
+`fromYear` must not exceed `toYear`. Each timestamp identifies the first day of
+the month. Consumption is the difference between the last available cumulative
+readings in that month and the preceding month, including December of the
+previous year for January. If a preceding month or a field is missing, the
+corresponding consumption is null. The current month is month-to-date; missing
+readings near month boundaries mean the difference may not cover exactly one
+calendar month. JSON and CSV are supported.
+
 `GET /api/electricity/yearly` returns electricity import and export for every UTC calendar
 year with recorded data. Each result's timestamp identifies January 1 of that year;
 the readings are the last available cumulative meter readings for that year, and

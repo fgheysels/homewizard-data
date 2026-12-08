@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Globalization;
+using System.Text.Json;
 using Fg.Homewizard.EnergyApi.Clients;
 using Fg.Homewizard.EnergyApi.Models;
 
@@ -17,15 +18,14 @@ namespace Fg.Homewizard.EnergyApi.Services
 
         public async Task<IEnumerable<PowerUsage>> GetElectricityConsumptionForPeriodAsync(DateTimeOffset fromDate, DateTimeOffset toDate, EnergyAggregation aggregation, CancellationToken cancellationToken = default)
         {
-            if (aggregation == EnergyAggregation.Yearly)
+            if (aggregation is EnergyAggregation.Monthly or EnergyAggregation.Yearly)
             {
-                return await GetYearlyElectricityConsumptionAsync(fromDate, toDate, cancellationToken);
+                return await GetCalendarElectricityConsumptionAsync(fromDate, toDate, aggregation, cancellationToken);
             }
 
             string interval = aggregation switch
             {
                 EnergyAggregation.Daily => "24h",
-                EnergyAggregation.Monthly => throw new NotSupportedException($"The {aggregation} aggregation is not supported yet."),
                 _ => throw new ArgumentOutOfRangeException(nameof(aggregation), aggregation, "Unknown energy aggregation.")
             };
 
@@ -77,13 +77,41 @@ namespace Fg.Homewizard.EnergyApi.Services
             return results;
         }
 
-        private async Task<IEnumerable<PowerUsage>> GetYearlyElectricityConsumptionAsync(
-            DateTimeOffset fromDate, DateTimeOffset toDate, CancellationToken cancellationToken)
+        private async Task<IEnumerable<PowerUsage>> GetCalendarElectricityConsumptionAsync(
+            DateTimeOffset fromDate, DateTimeOffset toDate, EnergyAggregation aggregation, CancellationToken cancellationToken)
         {
-            // GROUP BY otherwise defaults its upper time bound to now, omitting future-dated readings.
-            const string query =
+            var firstPeriod = new DateTime(fromDate.Year, aggregation == EnergyAggregation.Monthly ? fromDate.Month : 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var lastPeriod = new DateTime(toDate.Year, aggregation == EnergyAggregation.Monthly ? toDate.Month : 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var earliestInfluxDay = new DateTime(1677, 9, 21, 0, 0, 0, DateTimeKind.Utc);
+            var latestInfluxDay = new DateTime(2262, 4, 11, 0, 0, 0, DateTimeKind.Utc);
+
+            if (firstPeriod > lastPeriod || firstPeriod > latestInfluxDay)
+            {
+                return new List<PowerUsage>();
+            }
+
+            var queryStart = firstPeriod == DateTime.MinValue
+                ? firstPeriod
+                : aggregation == EnergyAggregation.Monthly ? firstPeriod.AddMonths(-1) : firstPeriod.AddYears(-1);
+            DateTime? queryEnd = lastPeriod.Year == 9999 && (aggregation == EnergyAggregation.Yearly || lastPeriod.Month == 12)
+                ? null
+                : aggregation == EnergyAggregation.Monthly ? lastPeriod.AddMonths(1) : lastPeriod.AddYears(1);
+
+            if (queryEnd <= earliestInfluxDay)
+            {
+                return new List<PowerUsage>();
+            }
+
+            var lowerBound = queryStart > earliestInfluxDay
+                ? $"time >= '{queryStart.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)}' AND "
+                : "";
+            // InfluxDB 1.x timestamps end in April 2262; GROUP BY otherwise defaults to now().
+            var upperBound = queryEnd.HasValue && queryEnd.Value <= latestInfluxDay
+                ? $"time < '{queryEnd.Value.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)}'"
+                : "time <= '2262-04-11T23:47:16.854775806Z'";
+            string query =
                 "SELECT last(totalpower_import_kwh) AS power_import, last(totalpower_export_kwh) AS power_export " +
-                "FROM electricity WHERE time <= '2262-04-11T23:47:16.854775806Z' GROUP BY time(24h) fill(none)";
+                $"FROM electricity WHERE {lowerBound}{upperBound} GROUP BY time(24h) fill(none)";
 
             var response = await _influxDbReader.QueryQLAsync(query, cancellationToken);
             var results = new List<PowerUsage>();
@@ -105,25 +133,30 @@ namespace Fg.Homewizard.EnergyApi.Services
                     PowerExportReading = values[2] != null ? ((JsonElement)values[2]).GetDecimal() : null
                 })
                 .OrderBy(reading => reading.Timestamp)
-                .GroupBy(reading => reading.Timestamp.Year);
+                .GroupBy(reading => new DateTime(reading.Timestamp.Year,
+                    aggregation == EnergyAggregation.Monthly ? reading.Timestamp.Month : 1,
+                    1, 0, 0, 0, DateTimeKind.Utc));
 
             PowerUsage? previous = null;
-            foreach (var year in readings)
+            foreach (var period in readings)
             {
                 var usage = new PowerUsage
                 {
-                    Timestamp = new DateTime(year.Key, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-                    PowerImportReading = year.LastOrDefault(reading => reading.PowerImportReading.HasValue)?.PowerImportReading,
-                    PowerExportReading = year.LastOrDefault(reading => reading.PowerExportReading.HasValue)?.PowerExportReading
+                    Timestamp = period.Key,
+                    PowerImportReading = period.LastOrDefault(reading => reading.PowerImportReading.HasValue)?.PowerImportReading,
+                    PowerExportReading = period.LastOrDefault(reading => reading.PowerExportReading.HasValue)?.PowerExportReading
                 };
 
-                if (previous != null && previous.Timestamp.Year == year.Key - 1)
+                if (previous != null &&
+                    (aggregation == EnergyAggregation.Monthly
+                        ? previous.Timestamp.AddMonths(1) == period.Key
+                        : previous.Timestamp.AddYears(1) == period.Key))
                 {
                     usage.PowerImport = usage.PowerImportReading - previous.PowerImportReading;
                     usage.PowerExport = usage.PowerExportReading - previous.PowerExportReading;
                 }
 
-                if (year.Key >= fromDate.Year && year.Key <= toDate.Year)
+                if (period.Key >= firstPeriod && period.Key <= lastPeriod)
                 {
                     results.Add(usage);
                 }

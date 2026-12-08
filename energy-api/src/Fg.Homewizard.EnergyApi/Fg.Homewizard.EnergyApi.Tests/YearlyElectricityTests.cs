@@ -44,7 +44,7 @@ public class YearlyElectricityTests
     [Fact]
     public async Task GetElectricityConsumptionForPeriodAsync_YearlyRange_UsesPreviousYearAsBaseline()
     {
-        var (retriever, _) = CreateRetriever("""
+        var (retriever, handler) = CreateRetriever("""
             {"results":[{"series":[{"values":[
                 ["2020-12-31T00:00:00Z",100,20],
                 ["2021-12-31T00:00:00Z",150,30],
@@ -60,6 +60,8 @@ public class YearlyElectricityTests
         Assert.Equal(2021, year.Timestamp.Year);
         Assert.Equal(50m, year.PowerImport);
         Assert.Equal(10m, year.PowerExport);
+        Assert.Contains("time >= '2020-01-01T00:00:00Z'", handler.RequestBody);
+        Assert.Contains("time < '2022-01-01T00:00:00Z'", handler.RequestBody);
     }
 
     [Fact]
