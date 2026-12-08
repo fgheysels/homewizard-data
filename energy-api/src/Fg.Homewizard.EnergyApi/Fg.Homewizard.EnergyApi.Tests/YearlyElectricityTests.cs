@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace Fg.Homewizard.EnergyApi.Tests;
+namespace Fg.Homewizard.EnergyApi.Tests.Unit;
 
 public class YearlyElectricityTests
 {

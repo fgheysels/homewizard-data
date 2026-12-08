@@ -22,7 +22,7 @@ which may not coincide exactly with the calendar year. JSON and CSV are supporte
 Run the API tests from the `energy-api` directory with:
 
 ```powershell
-dotnet test .\src\Fg.Homewizard.EnergyApi\Fg.Homewizard.EnergyApi.Tests\Fg.Homewizard.EnergyApi.Tests.csproj
+dotnet test .\src\Fg.Homewizard.EnergyApi\Fg.Homewizard.EnergyApi.Tests\Fg.Homewizard.EnergyApi.Tests.Unit.csproj
 ```
 
 You can pull an existing image from [Dockerhub](https://hub.docker.com/r/fgheysels/homewizard-energy-api/tags).

@@ -5,7 +5,7 @@ VisualStudioVersion = 17.9.34701.34
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fg.Homewizard.EnergyApi", "Fg.Homewizard.EnergyApi\Fg.Homewizard.EnergyApi.csproj", "{143C60FB-7E32-4D77-A1C4-C64B4C41B199}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fg.Homewizard.EnergyApi.Tests", "Fg.Homewizard.EnergyApi.Tests\Fg.Homewizard.EnergyApi.Tests.csproj", "{4A0618BD-860F-4EC3-A5BC-EDA57A36E55C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fg.Homewizard.EnergyApi.Tests.Unit", "Fg.Homewizard.EnergyApi.Tests\Fg.Homewizard.EnergyApi.Tests.Unit.csproj", "{4A0618BD-860F-4EC3-A5BC-EDA57A36E55C}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
