@@ -1,0 +1,19 @@
+@Fg.Homewizard.EnergyApi_HostAddress = http://192.168.1.20
+
+### Electricity consumption by day
+GET {{Fg.Homewizard.EnergyApi_HostAddress}}/energy-api/electricity/daily?fromDate=2025-10-1&toDate=2026-12-06
+Accept: application/json
+
+### Electricity consumption by calendar year
+GET {{Fg.Homewizard.EnergyApi_HostAddress}}/energy-api/electricity/yearly
+Accept: application/json
+
+### Electricity consumption by calendar month
+GET {{Fg.Homewizard.EnergyApi_HostAddress}}/energy-api/electricity/monthly?fromYear=2023&toYear=2024
+Accept: application/json
+
+### Invalid year range
+GET {{Fg.Homewizard.EnergyApi_HostAddress}}/energy-api/electricity/monthly?fromYear=2024&toYear=2023
+Accept: application/json
+
+###
