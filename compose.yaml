@@ -1,0 +1,57 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "3"
+
+services:
+  influxdb:
+    image: ${INFLUXDB_IMAGE:?Set INFLUXDB_IMAGE in .env}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      INFLUXDB_DB: home_energy
+    volumes:
+      - type: bind
+        source: ${INFLUXDB_DATA_DIR:-/var/lib/influxdb}
+        target: /var/lib/influxdb
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:8086:8086"
+    healthcheck:
+      test: ["CMD-SHELL", "influx -execute 'SHOW DATABASES' | grep -Fx home_energy"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  dataretriever:
+    image: ${DATARETRIEVER_IMAGE:?Set DATARETRIEVER_IMAGE in .env}
+    restart: unless-stopped
+    logging: *logging
+    network_mode: host
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    environment:
+      RequestIntervalInMinutes: "${REQUEST_INTERVAL_MINUTES:-10}"
+      HomeWizard__P1HostName: "${HOMEWIZARD_P1_HOSTNAME:?Set HOMEWIZARD_P1_HOSTNAME in .env}"
+      InfluxDb__InfluxDbAddress: http://127.0.0.1:8086
+      InfluxDb__DatabaseName: home_energy
+      Logging__LogLevel__Default: Information
+
+  energy-api:
+    image: ${ENERGY_API_IMAGE:?Set ENERGY_API_IMAGE in .env}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    environment:
+      InfluxDb__InfluxDbUrl: http://influxdb:8086
+      InfluxDb__DatabaseName: home_energy
+      Logging__LogLevel__Default: Information
+      ASPNETCORE_HTTP_PORTS: "8080"
+    ports:
+      - "${ENERGY_API_PORT:-8081}:8080"
