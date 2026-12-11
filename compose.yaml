@@ -29,6 +29,7 @@ services:
   dataretriever:
     image: ${DATARETRIEVER_IMAGE:?Set DATARETRIEVER_IMAGE in .env}
     restart: unless-stopped
+    stop_signal: SIGINT
     logging: *logging
     network_mode: host
     depends_on:
