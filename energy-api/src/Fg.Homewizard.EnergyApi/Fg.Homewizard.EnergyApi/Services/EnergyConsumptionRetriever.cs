@@ -26,112 +26,7 @@ namespace Fg.Homewizard.EnergyApi.Services
                 _ => throw new ArgumentOutOfRangeException(nameof(aggregation), aggregation, "Unknown energy aggregation.")
             };
         }
-
-        public async Task<IEnumerable<GasUsage>> GetDailyGasConsumptionAsync(
-            DateTimeOffset fromDate, DateTimeOffset toDate, CancellationToken cancellationToken = default)
-        {
-            fromDate = fromDate.AddDays(-1);
-            toDate = toDate.AddDays(1);
-
-            string query =
-                "SELECT last(totalgas_m3) AS gas_reading FROM gas " +
-                $"WHERE time >= '{fromDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' and time < '{toDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' " +
-                "GROUP BY time(24h)";
-
-            var response = await _influxDbReader.QueryQLAsync(query, cancellationToken);
-            var results = new List<GasUsage>();
-            if (!response.ContainsData)
-            {
-                return results;
-            }
-
-            var values = response.Results.First(result => result.ContainsData)
-                .Series.First(series => series.Values != null && series.Values.Any()).Values;
-            foreach (var row in values)
-            {
-                var usage = ReadGasUsage(row);
-
-                var previous = results.LastOrDefault();
-                if (previous != null && previous.Timestamp.Date.AddDays(1) == usage.Timestamp.Date)
-                {
-                    usage.GasConsumption = usage.GasReading - previous.GasReading;
-                }
-
-                results.Add(usage);
-            }
-
-            return results;
-        }
-
-        public async Task<IEnumerable<GasUsage>> GetGasConsumptionForPeriodAsync(
-            DateTimeOffset fromDate, DateTimeOffset toDate, EnergyAggregation aggregation, CancellationToken cancellationToken = default)
-        {
-            return aggregation switch
-            {
-                EnergyAggregation.Daily => await GetDailyGasConsumptionAsync(fromDate, toDate, cancellationToken),
-                EnergyAggregation.Monthly or EnergyAggregation.Yearly =>
-                    await GetCalendarGasConsumptionAsync(fromDate, toDate, aggregation, cancellationToken),
-                _ => throw new ArgumentOutOfRangeException(nameof(aggregation), aggregation, "Unknown energy aggregation.")
-            };
-        }
-
-        private async Task<IEnumerable<GasUsage>> GetCalendarGasConsumptionAsync(
-            DateTimeOffset fromDate, DateTimeOffset toDate, EnergyAggregation aggregation, CancellationToken cancellationToken)
-        {
-            var bounds = GetCalendarQueryBounds(fromDate, toDate, aggregation);
-            var results = new List<GasUsage>();
-            if (bounds == null)
-            {
-                return results;
-            }
-
-            string query = "SELECT last(totalgas_m3) AS gas_reading " +
-                $"FROM gas WHERE {bounds.Value.Predicate} GROUP BY time(24h) fill(none)";
-            var response = await _influxDbReader.QueryQLAsync(query, cancellationToken);
-            if (!response.ContainsData)
-            {
-                return results;
-            }
-
-            var readings = response.Results
-                .Where(result => result.ContainsData)
-                .SelectMany(result => result.Series)
-                .Where(series => series.Values != null)
-                .SelectMany(series => series.Values)
-                .Select(ReadGasUsage)
-                .OrderBy(reading => reading.Timestamp)
-                .GroupBy(reading => new DateTime(reading.Timestamp.Year,
-                    aggregation == EnergyAggregation.Monthly ? reading.Timestamp.Month : 1,
-                    1, 0, 0, 0, DateTimeKind.Utc));
-
-            GasUsage? previous = null;
-            foreach (var period in readings)
-            {
-                var usage = new GasUsage
-                {
-                    Timestamp = period.Key,
-                    GasReading = period.LastOrDefault(reading => reading.GasReading.HasValue)?.GasReading
-                };
-
-                if (previous != null &&
-                    (aggregation == EnergyAggregation.Monthly
-                        ? previous.Timestamp.AddMonths(1) == period.Key
-                        : previous.Timestamp.AddYears(1) == period.Key))
-                {
-                    usage.GasConsumption = usage.GasReading - previous.GasReading;
-                }
-
-                if (period.Key >= bounds.Value.FirstPeriod && period.Key <= bounds.Value.LastPeriod)
-                {
-                    results.Add(usage);
-                }
-
-                previous = usage;
-            }
-
-            return results;
-        }
-
+    
         private async Task<IEnumerable<PowerUsage>> GetDailyElectricityConsumptionAsync(
             DateTimeOffset fromDate, DateTimeOffset toDate, CancellationToken cancellationToken)
         {
@@ -234,6 +129,111 @@ namespace Fg.Homewizard.EnergyApi.Services
             return results;
         }
 
+        public async Task<IEnumerable<GasUsage>> GetGasConsumptionForPeriodAsync(
+            DateTimeOffset fromDate, DateTimeOffset toDate, EnergyAggregation aggregation, CancellationToken cancellationToken = default)
+        {
+            return aggregation switch
+            {
+                EnergyAggregation.Daily => await GetDailyGasConsumptionAsync(fromDate, toDate, cancellationToken),
+                EnergyAggregation.Monthly or EnergyAggregation.Yearly =>
+                    await GetCalendarGasConsumptionAsync(fromDate, toDate, aggregation, cancellationToken),
+                _ => throw new ArgumentOutOfRangeException(nameof(aggregation), aggregation, "Unknown energy aggregation.")
+            };
+        }
+
+        private async Task<IEnumerable<GasUsage>> GetDailyGasConsumptionAsync(
+            DateTimeOffset fromDate, DateTimeOffset toDate, CancellationToken cancellationToken = default)
+        {
+            fromDate = fromDate.AddDays(-1);
+            toDate = toDate.AddDays(1);
+
+            string query =
+                "SELECT last(totalgas_m3) AS gas_reading FROM gas " +
+                $"WHERE time >= '{fromDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' and time < '{toDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' " +
+                "GROUP BY time(24h)";
+
+            var response = await _influxDbReader.QueryQLAsync(query, cancellationToken);
+            var results = new List<GasUsage>();
+            if (!response.ContainsData)
+            {
+                return results;
+            }
+
+            var values = response.Results.First(result => result.ContainsData)
+                .Series.First(series => series.Values != null && series.Values.Any()).Values;
+            foreach (var row in values)
+            {
+                var usage = ReadGasUsage(row);
+
+                var previous = results.LastOrDefault();
+                if (previous != null && previous.Timestamp.Date.AddDays(1) == usage.Timestamp.Date)
+                {
+                    usage.GasConsumption = usage.GasReading - previous.GasReading;
+                }
+
+                results.Add(usage);
+            }
+
+            return results;
+        }
+
+        private async Task<IEnumerable<GasUsage>> GetCalendarGasConsumptionAsync(
+            DateTimeOffset fromDate, DateTimeOffset toDate, EnergyAggregation aggregation, CancellationToken cancellationToken)
+        {
+            var bounds = GetCalendarQueryBounds(fromDate, toDate, aggregation);
+            var results = new List<GasUsage>();
+            if (bounds == null)
+            {
+                return results;
+            }
+
+            string query = "SELECT last(totalgas_m3) AS gas_reading " +
+                $"FROM gas WHERE {bounds.Value.Predicate} GROUP BY time(24h) fill(none)";
+            var response = await _influxDbReader.QueryQLAsync(query, cancellationToken);
+            if (!response.ContainsData)
+            {
+                return results;
+            }
+
+            var readings = response.Results
+                .Where(result => result.ContainsData)
+                .SelectMany(result => result.Series)
+                .Where(series => series.Values != null)
+                .SelectMany(series => series.Values)
+                .Select(ReadGasUsage)
+                .OrderBy(reading => reading.Timestamp)
+                .GroupBy(reading => new DateTime(reading.Timestamp.Year,
+                    aggregation == EnergyAggregation.Monthly ? reading.Timestamp.Month : 1,
+                    1, 0, 0, 0, DateTimeKind.Utc));
+
+            GasUsage? previous = null;
+            foreach (var period in readings)
+            {
+                var usage = new GasUsage
+                {
+                    Timestamp = period.Key,
+                    GasReading = period.LastOrDefault(reading => reading.GasReading.HasValue)?.GasReading
+                };
+
+                if (previous != null &&
+                    (aggregation == EnergyAggregation.Monthly
+                        ? previous.Timestamp.AddMonths(1) == period.Key
+                        : previous.Timestamp.AddYears(1) == period.Key))
+                {
+                    usage.GasConsumption = usage.GasReading - previous.GasReading;
+                }
+
+                if (period.Key >= bounds.Value.FirstPeriod && period.Key <= bounds.Value.LastPeriod)
+                {
+                    results.Add(usage);
+                }
+
+                previous = usage;
+            }
+
+            return results;
+        }
+        
         private static (DateTime FirstPeriod, DateTime LastPeriod, string Predicate)? GetCalendarQueryBounds(
             DateTimeOffset fromDate, DateTimeOffset toDate, EnergyAggregation aggregation)
         {
