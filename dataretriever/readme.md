@@ -1,3 +1,17 @@
+## InfluxDB measurements
+
+The Data Retriever writes to the database configured by `InfluxDb__DatabaseName`
+(`home_energy` in the Kubernetes deployment). InfluxDB calls these table-like
+structures measurements:
+
+| Measurement | Fields |
+| --- | --- |
+| `electricity` | `totalpower_import_kwh`, `totalpower_export_kwh` |
+| `gas` | `totalgas_m3` |
+
+Each point includes a timestamp and the tags `homewizard_device`, `year`, `month`,
+`day`, `week`, and `dayofweek`.
+
 ## Build and deploy Data Retriever
 
 The Data Retriever component is responsible for retrieving the Homewizard data and store it in the InfluxDB database.
