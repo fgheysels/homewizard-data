@@ -27,6 +27,48 @@ namespace Fg.Homewizard.EnergyApi.Services
             };
         }
 
+        public async Task<IEnumerable<GasUsage>> GetDailyGasConsumptionAsync(
+            DateTimeOffset fromDate, DateTimeOffset toDate, CancellationToken cancellationToken = default)
+        {
+            fromDate = fromDate.AddDays(-1);
+            toDate = toDate.AddDays(1);
+
+            string query =
+                "SELECT last(totalgas_m3) AS gas_reading FROM gas " +
+                $"WHERE time >= '{fromDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' and time < '{toDate.Date:yyyy-MM-ddTHH:mm:ss.FFFZ}' " +
+                "GROUP BY time(24h)";
+
+            var response = await _influxDbReader.QueryQLAsync(query, cancellationToken);
+            var results = new List<GasUsage>();
+            if (!response.ContainsData)
+            {
+                return results;
+            }
+
+            var values = response.Results.First(result => result.ContainsData)
+                .Series.First(series => series.Values != null && series.Values.Any()).Values;
+            foreach (var row in values)
+            {
+                var timestamp = (JsonElement)row.ElementAt(0);
+                var reading = row.ElementAt(1);
+                var usage = new GasUsage
+                {
+                    Timestamp = timestamp.GetDateTime(),
+                    GasReading = reading != null ? ((JsonElement)reading).GetDecimal() : null
+                };
+
+                var previous = results.LastOrDefault();
+                if (previous != null && previous.Timestamp.Date.AddDays(1) == usage.Timestamp.Date)
+                {
+                    usage.GasConsumption = usage.GasReading - previous.GasReading;
+                }
+
+                results.Add(usage);
+            }
+
+            return results;
+        }
+
         private async Task<IEnumerable<PowerUsage>> GetDailyElectricityConsumptionAsync(
             DateTimeOffset fromDate, DateTimeOffset toDate, CancellationToken cancellationToken)
         {

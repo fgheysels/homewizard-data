@@ -30,6 +30,13 @@ The current year's consumption is year-to-date. If readings near year boundaries
 are missing, the difference covers the actual time between the available readings,
 which may not coincide exactly with the calendar year. JSON and CSV are supported.
 
+`GET /api/gas/daily?fromDate=2024-03-10&toDate=2024-04-16` returns daily gas
+consumption in m³. Both dates are inclusive; their date parts are interpreted as
+UTC calendar days. Each result contains the day's last cumulative gas reading
+and its difference from the preceding day's reading. The response includes the
+preceding day as a baseline. Consumption is null when either reading is missing,
+including for the first result. JSON and CSV are supported.
+
 Run the API tests from the `energy-api` directory with:
 
 ```powershell
