@@ -37,6 +37,24 @@ and its difference from the preceding day's reading. The response includes the
 preceding day as a baseline. Consumption is null when either reading is missing,
 including for the first result. JSON and CSV are supported.
 
+`GET /api/gas/monthly?fromYear=2023&toYear=2024` returns gas consumption in m³
+for UTC calendar months with readings in the inclusive year range. Both years
+are required, must be between 1 and 9999, and `fromYear` must not exceed
+`toYear`. Each timestamp identifies the first day of the month. Consumption is
+the difference between the last available cumulative readings in the month and
+the preceding month, including December of the previous year for January.
+Consumption is null if either period has no reading. The current month is
+month-to-date. Missing readings near boundaries mean the difference may not cover
+exactly one calendar month. JSON and CSV are supported.
+
+`GET /api/gas/yearly` returns gas consumption in m³ for every UTC calendar year
+with recorded data. Each timestamp identifies January 1, and consumption is the
+difference between that year's last available cumulative reading and the
+preceding year's. Consumption is null if either period has no reading, including
+the first recorded year. The current year is year-to-date. Missing readings near
+boundaries mean the difference may not cover exactly one calendar year. JSON and
+CSV are supported.
+
 Run the API tests from the `energy-api` directory with:
 
 ```powershell
